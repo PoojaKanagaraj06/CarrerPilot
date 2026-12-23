@@ -15,16 +15,14 @@ if (nodeEnv === 'production' && !process.env.MONGO_URI) {
   );
 }
 
-if (nodeEnv === 'production' && !process.env.CLIENT_URL) {
-  throw new Error(
-    'FATAL: CLIENT_URL is required in production. Set it to the deployed frontend origin so browser requests pass CORS checks.'
-  );
-}
-
 const env = {
   nodeEnv,
   port: Number(process.env.PORT) || 5000,
-  clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
+  clientUrl: process.env.CLIENT_URL || (
+    nodeEnv === 'production'
+      ? 'https://carrerpilotfd.vercel.app'
+      : 'http://localhost:5173'
+  ),
   mongoUri: isTest ? (process.env.TEST_MONGO_URI || '') : (process.env.MONGO_URI || ''),
   allowInMemoryDb: isTest ? true : nodeEnv !== 'production' && process.env.ALLOW_IN_MEMORY_DB !== 'false',
   jwtSecret: process.env.JWT_SECRET || 'careerpilot-dev-only-secret-change-in-prod',
