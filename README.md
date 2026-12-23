@@ -102,3 +102,21 @@ docker compose up -d --build
 ```
 
 See [docs/AWS_DEPLOYMENT.md](docs/AWS_DEPLOYMENT.md) for EC2, MongoDB Atlas, S3, and TLS setup.
+
+## Vercel Deployment
+
+Deploy the frontend and API as **two Vercel projects** from this repository:
+
+1. Import the repository for the frontend project and set **Root Directory** to `client`. Vercel should detect Vite; use `npm run build` and `dist` if prompted.
+2. Import the repository again for the API project and set **Root Directory** to `server`. Vercel detects the Express app exported from `src/app.js`.
+3. Add these environment variables to the API project's Production environment (and Preview if you use preview deployments):
+   - `NODE_ENV=production`
+   - `MONGO_URI` — MongoDB Atlas connection string. Add the Vercel deployment's outbound network access as required by your Atlas network access rules.
+   - `JWT_SECRET` — a long, unique random secret; do not use the example or development value.
+   - `CLIENT_URL` — the exact deployed frontend origin, such as `https://your-frontend.vercel.app` (no trailing slash).
+   - `COOKIE_SECURE=true` — required for HTTPS cookie authentication. This defaults to true in production if omitted.
+4. Deploy the API first and copy its deployment origin. In the frontend project's Production environment, set `VITE_API_URL` to `<API deployment origin>/api`, for example `https://your-api.vercel.app/api`.
+5. Redeploy the frontend after setting `VITE_API_URL`. Vite reads this variable at build time.
+6. Verify `https://your-api.vercel.app/api/health`, then open the frontend and test sign-in.
+
+Do not set `ALLOW_IN_MEMORY_DB=true` in production: Vercel function instances are temporary and do not provide persistent storage. The API fails clearly at startup if `MONGO_URI` or `JWT_SECRET` is missing. For preview frontend URLs, configure the API project's Preview `CLIENT_URL` to the matching frontend origin.
