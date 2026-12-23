@@ -108,7 +108,7 @@ See [docs/AWS_DEPLOYMENT.md](docs/AWS_DEPLOYMENT.md) for EC2, MongoDB Atlas, S3,
 Deploy the frontend and API as **two Vercel projects** from this repository:
 
 1. Import the repository for the frontend project and set **Root Directory** to `client`. Vercel should detect Vite; use `npm run build` and `dist` if prompted.
-2. Import the repository again for the API project and set **Root Directory** to `server`. Vercel detects the Express app exported from `src/app.js`.
+2. Import the repository again for the API project and set **Root Directory** to `server`. The backend's `vercel.json` routes API requests to the Express app exported from `src/app.js`.
 3. Add these environment variables to the API project's Production environment (and Preview if you use preview deployments):
    - `NODE_ENV=production`
    - `MONGO_URI` — MongoDB Atlas connection string. Add the Vercel deployment's outbound network access as required by your Atlas network access rules.
