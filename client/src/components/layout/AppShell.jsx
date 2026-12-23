@@ -5,7 +5,6 @@ import {
   Bell,
   BookOpen,
   Brain,
-  Briefcase,
   Building2,
   CheckCheck,
   Compass,
@@ -31,7 +30,6 @@ import Badge from '../ui/Badge';
 const NAV_BY_ROLE = {
   STUDENT: [
     { label: 'Dashboard', to: '/student', icon: LayoutDashboard, end: true },
-    { label: 'Job Discovery', to: '/student/jobs', icon: Briefcase },
     { label: 'Applications', to: '/student/applications', icon: Kanban },
     { label: 'Skill Preparation', to: '/student/preparation', icon: BookOpen },
     { label: 'Interview Journal', to: '/student/interviews', icon: MessageSquareText },

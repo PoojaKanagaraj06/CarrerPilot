@@ -1,16 +1,13 @@
 import { fileURLToPath } from 'url';
 import { connectDB, disconnectDB } from '../config/db.js';
-import Application from '../models/Application.js';
 import AuditLog from '../models/AuditLog.js';
 import Institution from '../models/Institution.js';
-import Interview from '../models/Interview.js';
 import PreparationLog from '../models/PreparationLog.js';
 import RecruitmentDrive from '../models/RecruitmentDrive.js';
 import Skill from '../models/Skill.js';
 import StudentProfile from '../models/StudentProfile.js';
 import User from '../models/User.js';
 import { hashPassword } from '../services/authService.js';
-import { ensureJobSourcesAndSync } from '../services/jobAdapters.js';
 import { ensureDefaultSkills } from '../services/skillService.js';
 import { AUDIT_ACTIONS, ROLES, STUDENT_MODES } from '../utils/constants.js';
 
@@ -134,10 +131,7 @@ export async function seedDevelopmentIfEmpty() {
     },
   ]);
 
-  // Seed Demo Jobs
-  await ensureJobSourcesAndSync({ onlyIfEmpty: false });
-
-  // Seed Campus Student Skills, Prep Logs, Applications, and Interviews
+  // Seed campus student skills and preparation logs
   await ensureDefaultSkills(campusStudent._id);
   const skillUpdates = [
     { name: 'SQL', prep: 75, conf: 2, att: 20, corr: 12, solved: 10, mins: 180 },
@@ -177,62 +171,6 @@ export async function seedDevelopmentIfEmpty() {
       });
     }
   }
-
-  const app1 = await Application.create({
-    studentId: campusStudent._id,
-    institutionId: inst1._id,
-    company: 'NimbusCloud Systems (Demo)',
-    role: 'Software Developer — Backend Services',
-    originalJobUrl: 'https://example.com/careers/nimbuscloud-backend-sde',
-    sourcePlatform: 'CareerPilot Demo Catalog',
-    status: 'INTERVIEW',
-    appliedDate: new Date(Date.now() - 6 * 86400000),
-    salaryPackage: '12 LPA',
-    nextFollowUpDate: new Date(Date.now() + 2 * 86400000),
-    interviewRounds: [
-      {
-        roundName: 'Technical Round 1 (SQL & Backend)',
-        scheduledAt: new Date(Date.now() + 3 * 86400000),
-        status: 'SCHEDULED',
-        notes: 'Focus on SQL joins, indexing, and Node.js event loop.',
-      },
-    ],
-  });
-
-  await Application.create({
-    studentId: campusStudent._id,
-    institutionId: inst1._id,
-    company: 'Veridian FinTech (Demo)',
-    role: 'Full Stack Developer Intern',
-    originalJobUrl: 'https://example.com/careers/veridian-fullstack-intern',
-    sourcePlatform: 'CareerPilot Demo Catalog',
-    status: 'ASSESSMENT',
-    appliedDate: new Date(Date.now() - 3 * 86400000),
-    salaryPackage: '45,000 / month',
-  });
-
-  await Interview.create({
-    studentId: campusStudent._id,
-    institutionId: inst1._id,
-    applicationId: app1._id,
-    company: app1.company,
-    role: app1.role,
-    interviewRound: 'Screening Technical Call',
-    interviewDate: new Date(Date.now() - 2 * 86400000),
-    questionsAsked: [
-      'Explain difference between INNER JOIN and LEFT JOIN with NULL filtering',
-      'How does Node.js handle async I/O?',
-    ],
-    questionsAnsweredCorrectly: ['How does Node.js handle async I/O?'],
-    questionsAnsweredIncorrectly: ['Write a multi-table LEFT JOIN query excluding matched rows'],
-    technicalTopics: ['Joins', 'SQL', 'Node.js'],
-    codingQuestions: ['Two Sum variant on sorted stream'],
-    communicationPerformance: 4,
-    confidenceLevel: 2,
-    interviewDifficulty: 'MEDIUM',
-    result: 'ON_HOLD',
-    personalReflections: 'Need stronger fluency writing SQL multi-joins without hesitation.',
-  });
 
   await RecruitmentDrive.create({
     institutionId: inst1._id,

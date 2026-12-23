@@ -173,7 +173,7 @@ export default function InterviewJournalPage() {
         <EmptyState
           icon={MessageSquareText}
           title="No interview entries recorded"
-          description="Every interview entry links to one of your tracked job applications."
+          description="Every interview entry links to one of your tracked applications."
           action={
             <Button size="sm" onClick={() => setAddOpen(true)}>
               Record your first interview
@@ -300,12 +300,12 @@ export default function InterviewJournalPage() {
         open={addOpen}
         onClose={() => setAddOpen(false)}
         title="Record Interview Entry"
-        description="Associate this interview with one of your tracked job applications."
+        description="Associate this interview with one of your tracked applications."
         maxWidth="max-w-2xl"
       >
         {!applications.length ? (
           <p className="text-xs text-slate-600">
-            Please add an application in your Application Tracker first before recording an interview.
+            Add an application in your Application Tracker before recording an interview.
           </p>
         ) : (
           <form onSubmit={handleCreate} className="space-y-3">

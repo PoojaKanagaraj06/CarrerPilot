@@ -6,7 +6,6 @@ export const NOTIFICATION_TYPES = Object.freeze([
   'ASSESSMENT_DEADLINE',
   'DRIVE_DEADLINE',
   'PREPARATION_REMINDER',
-  'JOB_DEADLINE',
 ]);
 
 const notificationSchema = new mongoose.Schema(

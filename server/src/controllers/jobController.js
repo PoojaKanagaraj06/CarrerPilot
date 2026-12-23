@@ -1,12 +1,16 @@
 import Job from '../models/Job.js';
 import JobSource from '../models/JobSource.js';
 import StudentProfile from '../models/StudentProfile.js';
-import { computeDedupeKey, ensureJobSourcesAndSync } from '../services/jobAdapters.js';
+import {
+  computeDedupeKey,
+  ensureJobSourcesAndSync,
+  ensureJobSourcesAreFresh,
+} from '../services/jobAdapters.js';
 import { AppError, sendSuccess } from '../utils/apiResponse.js';
 
 export async function listJobs(req, res, next) {
   try {
-    await ensureJobSourcesAndSync({ onlyIfEmpty: true });
+    await ensureJobSourcesAreFresh();
 
     const {
       search = '',
@@ -15,16 +19,26 @@ export async function listJobs(req, res, next) {
       jobType = '',
       skill = '',
       eligibleOnly = 'false',
-      savedOnly = 'false',
       sort = 'latest',
       page = '1',
       limit = '20',
     } = req.query;
 
-    const filter = {};
+    const filter = {
+      isDemo: { $ne: true },
+      sourceAdapter: { $ne: 'remotive_public' },
+      $and: [
+        {
+          $or: [
+            { sourceAdapter: { $ne: 'jobicy_india' } },
+            { datePosted: { $gte: new Date(Date.now() - 7 * 86400000) } },
+          ],
+        },
+      ],
+    };
     if (search.trim()) {
       const regex = new RegExp(search.trim(), 'i');
-      filter.$or = [{ company: regex }, { title: regex }, { description: regex }];
+      filter.$and.push({ $or: [{ company: regex }, { title: regex }, { description: regex }] });
     }
     if (category) filter.category = category;
     if (location.trim()) filter.location = new RegExp(location.trim(), 'i');
@@ -32,10 +46,6 @@ export async function listJobs(req, res, next) {
     if (skill.trim()) {
       filter.skillsRequired = { $elemMatch: { $regex: new RegExp(skill.trim(), 'i') } };
     }
-    if (savedOnly === 'true') {
-      filter.savedBy = req.user._id;
-    }
-
     if (eligibleOnly === 'true') {
       const profile = await StudentProfile.findOne({ userId: req.user._id });
       const cgpa = profile?.cgpa ?? 0;
@@ -57,15 +67,8 @@ export async function listJobs(req, res, next) {
       Job.countDocuments(filter),
     ]);
 
-    const userIdStr = String(req.user._id);
-    const enriched = jobs.map((job) => ({
-      ...job,
-      isSaved: (job.savedBy || []).some((id) => String(id) === userIdStr),
-      isInterested: (job.interestedBy || []).some((id) => String(id) === userIdStr),
-    }));
-
     return sendSuccess(res, {
-      data: { jobs: enriched },
+      data: { jobs },
       meta: {
         page: pageNum,
         limit: limitNum,
@@ -115,56 +118,13 @@ export async function submitManualJob(req, res, next) {
   }
 }
 
-export async function toggleSaveJob(req, res, next) {
-  try {
-    const job = await Job.findById(req.params.id);
-    if (!job) throw new AppError('Job listing not found.', 404, 'JOB_NOT_FOUND');
-
-    const userId = req.user._id;
-    const exists = job.savedBy.some((id) => String(id) === String(userId));
-    if (exists) {
-      job.savedBy = job.savedBy.filter((id) => String(id) !== String(userId));
-    } else {
-      job.savedBy.push(userId);
-    }
-    await job.save();
-
-    return sendSuccess(res, {
-      message: exists ? 'Removed from saved jobs.' : 'Job saved.',
-      data: { isSaved: !exists, jobId: job._id },
-    });
-  } catch (err) {
-    return next(err);
-  }
-}
-
-export async function toggleInterestedJob(req, res, next) {
-  try {
-    const job = await Job.findById(req.params.id);
-    if (!job) throw new AppError('Job listing not found.', 404, 'JOB_NOT_FOUND');
-
-    const userId = req.user._id;
-    const exists = job.interestedBy.some((id) => String(id) === String(userId));
-    if (exists) {
-      job.interestedBy = job.interestedBy.filter((id) => String(id) !== String(userId));
-    } else {
-      job.interestedBy.push(userId);
-    }
-    await job.save();
-
-    return sendSuccess(res, {
-      message: exists ? 'Interest cleared.' : 'Marked as interested.',
-      data: { isInterested: !exists, jobId: job._id },
-    });
-  } catch (err) {
-    return next(err);
-  }
-}
-
 export async function listJobSources(_req, res, next) {
   try {
-    await ensureJobSourcesAndSync({ onlyIfEmpty: true });
-    const sources = await JobSource.find().sort({ name: 1 });
+    await ensureJobSourcesAreFresh();
+
+    const sources = await JobSource.find({
+      adapterKey: { $nin: ['demo_catalog', 'remotive_public'] },
+    }).sort({ name: 1 });
     return sendSuccess(res, { data: { sources } });
   } catch (err) {
     return next(err);
@@ -173,9 +133,9 @@ export async function listJobSources(_req, res, next) {
 
 export async function syncJobSources(_req, res, next) {
   try {
-    const result = await ensureJobSourcesAndSync({ onlyIfEmpty: false });
+    const result = await ensureJobSourcesAndSync();
     return sendSuccess(res, {
-      message: `Sync complete: ${result.inserted} new listing(s) added, ${result.duplicatesSkipped} duplicate(s) skipped.`,
+      message: `Sync complete: ${result.inserted} new listing(s) added, ${result.updated} existing listing(s) refreshed.`,
       data: result,
     });
   } catch (err) {

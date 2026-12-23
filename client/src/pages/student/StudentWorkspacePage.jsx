@@ -172,9 +172,6 @@ export default function StudentWorkspacePage() {
         </div>
 
         <div className="flex flex-wrap gap-2 shrink-0">
-          <LinkButton to="/student/jobs" variant="secondary" size="sm">
-            Discover Jobs
-          </LinkButton>
           <LinkButton to="/student/preparation" size="sm">
             Log Practice
             <ArrowRight className="h-4 w-4" />

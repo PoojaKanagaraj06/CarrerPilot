@@ -1,6 +1,20 @@
 import Application from '../models/Application.js';
 import Interview from '../models/Interview.js';
 import { AppError, sendSuccess } from '../utils/apiResponse.js';
+import { normalizeApplicationSources } from '../services/applicationSources.js';
+
+async function findTrackedInterview(interviewId, studentId) {
+  const interview = await Interview.findOne({ _id: interviewId, studentId }).lean();
+  if (!interview) return null;
+
+  const application = await Application.findOne({
+    _id: interview.applicationId,
+    studentId,
+  }).lean();
+  if (!normalizeApplicationSources([application]).length) return null;
+
+  return Interview.findById(interview._id);
+}
 
 export function detectRepeatedInterviewWeaknesses(interviews) {
   const topicCounts = new Map();
@@ -34,9 +48,16 @@ export function detectRepeatedInterviewWeaknesses(interviews) {
 export async function listInterviews(req, res, next) {
   try {
     const { search = '', result = '', difficulty = '' } = req.query;
-    const all = await Interview.find({ studentId: req.user._id })
-      .sort({ interviewDate: -1 })
-      .lean();
+    const [storedInterviews, applications] = await Promise.all([
+      Interview.find({ studentId: req.user._id }).sort({ interviewDate: -1 }).lean(),
+      Application.find({ studentId: req.user._id }).lean(),
+    ]);
+    const allowedApplicationIds = new Set(
+      normalizeApplicationSources(applications).map((application) => String(application._id))
+    );
+    const all = storedInterviews.filter((interview) =>
+      allowedApplicationIds.has(String(interview.applicationId))
+    );
 
     let filtered = all;
     if (result) filtered = filtered.filter((i) => i.result === result);
@@ -72,7 +93,7 @@ export async function createInterview(req, res, next) {
     const application = await Application.findOne({
       _id: req.body.applicationId,
       studentId: req.user._id,
-    });
+    }).lean();
 
     if (!application) {
       throw new AppError(
@@ -80,6 +101,9 @@ export async function createInterview(req, res, next) {
         404,
         'APPLICATION_NOT_FOUND'
       );
+    }
+    if (!normalizeApplicationSources([application]).length) {
+      throw new AppError('Associated job application not found in your account.', 404, 'APPLICATION_NOT_FOUND');
     }
 
     const interview = await Interview.create({
@@ -103,10 +127,7 @@ export async function createInterview(req, res, next) {
 
 export async function updateInterview(req, res, next) {
   try {
-    const interview = await Interview.findOne({
-      _id: req.params.id,
-      studentId: req.user._id,
-    });
+    const interview = await findTrackedInterview(req.params.id, req.user._id);
 
     if (!interview) {
       throw new AppError('Interview record not found.', 404, 'INTERVIEW_NOT_FOUND');
@@ -129,13 +150,11 @@ export async function updateInterview(req, res, next) {
 
 export async function deleteInterview(req, res, next) {
   try {
-    const deleted = await Interview.findOneAndDelete({
-      _id: req.params.id,
-      studentId: req.user._id,
-    });
-    if (!deleted) {
+    const interview = await findTrackedInterview(req.params.id, req.user._id);
+    if (!interview) {
       throw new AppError('Interview record not found.', 404, 'INTERVIEW_NOT_FOUND');
     }
+    await interview.deleteOne();
     return sendSuccess(res, { message: 'Interview record removed.' });
   } catch (err) {
     return next(err);

@@ -53,6 +53,16 @@ const STATUS_TONE = {
   WITHDRAWN: 'slate',
 };
 
+const APPLICATION_SOURCES = [
+  { value: 'PLACEMENT_BASED', label: 'Placement / campus drive' },
+  { value: 'MANUAL', label: 'Manual application' },
+  { value: 'EXTERNAL_JOB_LINK', label: 'External job link' },
+];
+
+const APPLICATION_SOURCE_LABELS = Object.fromEntries(
+  APPLICATION_SOURCES.map(({ value, label }) => [value, label])
+);
+
 export default function ApplicationsTrackerPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -69,7 +79,7 @@ export default function ApplicationsTrackerPage() {
     company: '',
     role: '',
     originalJobUrl: '',
-    sourcePlatform: 'Company Career Page',
+    sourceType: 'MANUAL',
     status: 'APPLIED',
     salaryPackage: '',
     resumeVersion: 'v1.0',
@@ -103,7 +113,7 @@ export default function ApplicationsTrackerPage() {
         company: '',
         role: '',
         originalJobUrl: '',
-        sourcePlatform: 'Company Career Page',
+        sourceType: 'MANUAL',
         status: 'APPLIED',
         salaryPackage: '',
         resumeVersion: 'v1.0',
@@ -196,7 +206,7 @@ export default function ApplicationsTrackerPage() {
       {/* Filters */}
       <div className="grid gap-3 sm:grid-cols-3">
         <Input
-          placeholder="Search company, role, platform..."
+          placeholder="Search company, role, source..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -263,7 +273,7 @@ export default function ApplicationsTrackerPage() {
                       </div>
                       <p className="mt-0.5 text-xs text-slate-600">{app.role}</p>
                       <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                        <span>{app.sourcePlatform}</span>
+                        <span>{APPLICATION_SOURCE_LABELS[app.sourceType] || 'Manual application'}</span>
                         {app.nextFollowUpDate ? (
                           <Badge tone="amber">
                             <Calendar className="h-3 w-3" />
@@ -316,15 +326,15 @@ export default function ApplicationsTrackerPage() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Platform &amp; Company Breakdown</CardTitle>
+                <CardTitle>Source &amp; Company Breakdown</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4 text-xs">
                 <div>
-                  <p className="mb-2 font-semibold text-slate-700">By Platform</p>
+                  <p className="mb-2 font-semibold text-slate-700">By Source</p>
                   <div className="flex flex-wrap gap-2">
-                    {(analytics.platformBreakdown || []).map((p) => (
-                      <Badge key={p.platform} tone="indigo">
-                        {p.platform}: {p.count}
+                    {(analytics.sourceBreakdown || []).map((source) => (
+                      <Badge key={source.sourceType} tone="indigo">
+                        {APPLICATION_SOURCE_LABELS[source.sourceType] || source.sourceType}: {source.count}
                       </Badge>
                     ))}
                   </div>
@@ -347,7 +357,7 @@ export default function ApplicationsTrackerPage() {
       )}
 
       {/* Add Application Modal */}
-      <Modal open={addModal} onClose={() => setAddModal(false)} title="Add Application Manually">
+      <Modal open={addModal} onClose={() => setAddModal(false)} title="Add Application">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -384,18 +394,28 @@ export default function ApplicationsTrackerPage() {
                 </option>
               ))}
             </Select>
-            <Input
-              label="Source platform"
-              value={newForm.sourcePlatform}
-              onChange={(e) => setNewForm({ ...newForm, sourcePlatform: e.target.value })}
-            />
+            <Select
+              label="Application source"
+              value={newForm.sourceType}
+              onChange={(e) => setNewForm({ ...newForm, sourceType: e.target.value })}
+            >
+              {APPLICATION_SOURCES.map((source) => (
+                <option key={source.value} value={source.value}>
+                  {source.label}
+                </option>
+              ))}
+            </Select>
           </div>
-          <Input
-            label="Original job URL"
-            placeholder="https://..."
-            value={newForm.originalJobUrl}
-            onChange={(e) => setNewForm({ ...newForm, originalJobUrl: e.target.value })}
-          />
+          {newForm.sourceType === 'EXTERNAL_JOB_LINK' ? (
+            <Input
+              label="External job URL"
+              type="url"
+              required
+              placeholder="https://..."
+              value={newForm.originalJobUrl}
+              onChange={(e) => setNewForm({ ...newForm, originalJobUrl: e.target.value })}
+            />
+          ) : null}
           <div className="grid gap-3 sm:grid-cols-3">
             <Input
               label="Salary / Package"

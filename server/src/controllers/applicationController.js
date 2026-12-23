@@ -1,8 +1,13 @@
 import Application, { APPLICATION_STATUSES, TERMINAL_STATUSES } from '../models/Application.js';
 import { AppError, sendSuccess } from '../utils/apiResponse.js';
+import {
+  normalizeApplicationSource,
+  normalizeApplicationSources,
+} from '../services/applicationSources.js';
 
 export function computeApplicationAnalytics(applications) {
-  const total = applications.length;
+  const allowedApplications = normalizeApplicationSources(applications);
+  const total = allowedApplications.length;
   const appliedStatuses = new Set([
     'APPLIED',
     'SHORTLISTED',
@@ -16,24 +21,23 @@ export function computeApplicationAnalytics(applications) {
   ]);
   const interviewReachedStatuses = new Set(['INTERVIEW', 'OFFER_RECEIVED']);
 
-  const appliedCount = applications.filter((a) => appliedStatuses.has(a.status)).length;
-  const activeCount = applications.filter((a) => !TERMINAL_STATUSES.has(a.status)).length;
-  const interviewCount = applications.filter(
+  const appliedCount = allowedApplications.filter((a) => appliedStatuses.has(a.status)).length;
+  const activeCount = allowedApplications.filter((a) => !TERMINAL_STATUSES.has(a.status)).length;
+  const interviewCount = allowedApplications.filter(
     (a) => interviewReachedStatuses.has(a.status) || (a.interviewRounds || []).length > 0
   ).length;
-  const offerCount = applications.filter((a) => a.status === 'OFFER_RECEIVED').length;
-  const rejectedCount = applications.filter((a) => a.status === 'REJECTED').length;
+  const offerCount = allowedApplications.filter((a) => a.status === 'OFFER_RECEIVED').length;
+  const rejectedCount = allowedApplications.filter((a) => a.status === 'REJECTED').length;
 
   const statusDistribution = APPLICATION_STATUSES.map((status) => ({
     status,
-    count: applications.filter((a) => a.status === status).length,
+    count: allowedApplications.filter((a) => a.status === status).length,
   }));
 
-  const platformMap = new Map();
+  const sourceMap = new Map();
   const companyMap = new Map();
-  for (const app of applications) {
-    const platform = app.sourcePlatform || 'Manual Entry';
-    platformMap.set(platform, (platformMap.get(platform) || 0) + 1);
+  for (const app of allowedApplications) {
+    sourceMap.set(app.sourceType, (sourceMap.get(app.sourceType) || 0) + 1);
     companyMap.set(app.company, (companyMap.get(app.company) || 0) + 1);
   }
 
@@ -48,8 +52,8 @@ export function computeApplicationAnalytics(applications) {
     rejectionRate: appliedCount ? Math.round((rejectedCount / appliedCount) * 100) : 0,
     offerRate: appliedCount ? Math.round((offerCount / appliedCount) * 100) : 0,
     statusDistribution,
-    platformBreakdown: Array.from(platformMap.entries()).map(([platform, count]) => ({
-      platform,
+    sourceBreakdown: Array.from(sourceMap.entries()).map(([sourceType, count]) => ({
+      sourceType,
       count,
     })),
     companyBreakdown: Array.from(companyMap.entries())
@@ -62,9 +66,10 @@ export function computeApplicationAnalytics(applications) {
 export async function listApplications(req, res, next) {
   try {
     const { status = '', search = '' } = req.query;
-    const allApplications = await Application.find({ studentId: req.user._id })
+    const storedApplications = await Application.find({ studentId: req.user._id })
       .sort({ updatedAt: -1 })
       .lean();
+    const allApplications = normalizeApplicationSources(storedApplications);
 
     let filtered = allApplications;
     if (status) {
@@ -76,7 +81,7 @@ export async function listApplications(req, res, next) {
         (a) =>
           a.company.toLowerCase().includes(q) ||
           a.role.toLowerCase().includes(q) ||
-          (a.sourcePlatform || '').toLowerCase().includes(q)
+          a.sourceType.toLowerCase().includes(q)
       );
     }
 
@@ -95,29 +100,10 @@ export async function listApplications(req, res, next) {
 
 export async function createApplication(req, res, next) {
   try {
-    const { jobId } = req.body;
-
-    // Prevent duplicate active applications for the same student and job, while allowing reapplications after terminal states
-    if (jobId) {
-      const existingActive = await Application.findOne({
-        studentId: req.user._id,
-        jobId,
-        isActiveApplication: true,
-      });
-      if (existingActive) {
-        throw new AppError(
-          'You already have an active application for this job.',
-          409,
-          'DUPLICATE_ACTIVE_APPLICATION'
-        );
-      }
-    }
-
     const application = await Application.create({
       ...req.body,
       studentId: req.user._id,
       institutionId: req.user.institutionId || null,
-      jobId: jobId || null,
       appliedDate: req.body.appliedDate ? new Date(req.body.appliedDate) : null,
       nextFollowUpDate: req.body.nextFollowUpDate ? new Date(req.body.nextFollowUpDate) : null,
     });
@@ -134,14 +120,18 @@ export async function createApplication(req, res, next) {
 
 export async function updateApplication(req, res, next) {
   try {
-    const application = await Application.findOne({
+    const storedApplication = await Application.findOne({
       _id: req.params.id,
       studentId: req.user._id,
-    });
+    }).lean();
 
-    if (!application) {
+    const normalizedApplication = normalizeApplicationSource(storedApplication);
+    if (!normalizedApplication) {
       throw new AppError('Application not found.', 404, 'APPLICATION_NOT_FOUND');
     }
+    const application = await Application.findById(storedApplication._id);
+    if (!application) throw new AppError('Application not found.', 404, 'APPLICATION_NOT_FOUND');
+    application.sourceType = normalizedApplication.sourceType;
 
     const fields = [
       'status',
@@ -178,7 +168,7 @@ export async function updateApplication(req, res, next) {
 
     return sendSuccess(res, {
       message: 'Application updated.',
-      data: { application },
+      data: { application: { ...application.toObject(), sourceType: normalizedApplication.sourceType } },
     });
   } catch (err) {
     return next(err);
@@ -187,14 +177,18 @@ export async function updateApplication(req, res, next) {
 
 export async function addInterviewRound(req, res, next) {
   try {
-    const application = await Application.findOne({
+    const storedApplication = await Application.findOne({
       _id: req.params.id,
       studentId: req.user._id,
-    });
+    }).lean();
 
-    if (!application) {
+    const normalizedApplication = normalizeApplicationSource(storedApplication);
+    if (!normalizedApplication) {
       throw new AppError('Application not found.', 404, 'APPLICATION_NOT_FOUND');
     }
+    const application = await Application.findById(storedApplication._id);
+    if (!application) throw new AppError('Application not found.', 404, 'APPLICATION_NOT_FOUND');
+    application.sourceType = normalizedApplication.sourceType;
 
     application.interviewRounds.push({
       roundName: req.body.roundName,
@@ -212,7 +206,7 @@ export async function addInterviewRound(req, res, next) {
     return sendSuccess(res, {
       statusCode: 201,
       message: 'Interview round added.',
-      data: { application },
+      data: { application: { ...application.toObject(), sourceType: normalizedApplication.sourceType } },
     });
   } catch (err) {
     return next(err);
@@ -221,15 +215,16 @@ export async function addInterviewRound(req, res, next) {
 
 export async function deleteApplication(req, res, next) {
   try {
-    const deleted = await Application.findOneAndDelete({
+    const application = await Application.findOne({
       _id: req.params.id,
       studentId: req.user._id,
-    });
+    }).lean();
 
-    if (!deleted) {
+    if (!application || !normalizeApplicationSource(application)) {
       throw new AppError('Application not found.', 404, 'APPLICATION_NOT_FOUND');
     }
 
+    await Application.deleteOne({ _id: application._id, studentId: req.user._id });
     return sendSuccess(res, { message: 'Application removed.' });
   } catch (err) {
     return next(err);

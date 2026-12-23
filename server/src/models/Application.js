@@ -13,6 +13,12 @@ export const APPLICATION_STATUSES = Object.freeze([
   'WITHDRAWN',
 ]);
 
+export const APPLICATION_SOURCE_TYPES = Object.freeze([
+  'PLACEMENT_BASED',
+  'MANUAL',
+  'EXTERNAL_JOB_LINK',
+]);
+
 export const TERMINAL_STATUSES = new Set(['REJECTED', 'WITHDRAWN']);
 
 const interviewRoundSchema = new mongoose.Schema(
@@ -43,11 +49,6 @@ const applicationSchema = new mongoose.Schema(
       default: null,
       index: true,
     },
-    jobId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'Job',
-      default: null,
-    },
     company: {
       type: String,
       required: true,
@@ -63,10 +64,10 @@ const applicationSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
-    sourcePlatform: {
+    sourceType: {
       type: String,
-      trim: true,
-      default: 'Manual Entry',
+      enum: APPLICATION_SOURCE_TYPES,
+      default: 'MANUAL',
     },
     appliedDate: {
       type: Date,
@@ -126,7 +127,6 @@ const applicationSchema = new mongoose.Schema(
 );
 
 applicationSchema.index({ studentId: 1, status: 1, updatedAt: -1 });
-applicationSchema.index({ studentId: 1, jobId: 1, isActiveApplication: 1 });
 
 applicationSchema.pre('save', function syncActiveFlag(next) {
   this.isActiveApplication = !TERMINAL_STATUSES.has(this.status);

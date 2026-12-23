@@ -50,7 +50,6 @@ export default function StudentProfilePage() {
     assessmentDeadlines: true,
     driveDeadlines: true,
     preparationReminders: true,
-    jobDeadlineAlerts: true,
     emailNotifications: false,
   });
 
@@ -89,7 +88,6 @@ export default function StudentProfilePage() {
       assessmentDeadlines: profile.notificationPreferences?.assessmentDeadlines ?? true,
       driveDeadlines: profile.notificationPreferences?.driveDeadlines ?? true,
       preparationReminders: profile.notificationPreferences?.preparationReminders ?? true,
-      jobDeadlineAlerts: profile.notificationPreferences?.jobDeadlineAlerts ?? true,
       emailNotifications: profile.notificationPreferences?.emailNotifications ?? false,
     });
   }, [data]);
@@ -165,7 +163,6 @@ export default function StudentProfilePage() {
         assessmentDeadlines: form.assessmentDeadlines,
         driveDeadlines: form.driveDeadlines,
         preparationReminders: form.preparationReminders,
-        jobDeadlineAlerts: form.jobDeadlineAlerts,
         emailNotifications: form.emailNotifications,
       },
     });
@@ -431,7 +428,6 @@ export default function StudentProfilePage() {
                 ['assessmentDeadlines', 'Assessment deadlines'],
                 ['driveDeadlines', 'Campus drive deadlines'],
                 ['preparationReminders', 'Daily prep reminders'],
-                ['jobDeadlineAlerts', 'Job closing alerts'],
                 ['emailNotifications', 'Email digest alerts'],
               ].map(([key, label]) => (
                 <label

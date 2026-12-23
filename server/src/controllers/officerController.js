@@ -6,6 +6,7 @@ import Skill from '../models/Skill.js';
 import StudentProfile from '../models/StudentProfile.js';
 import User from '../models/User.js';
 import { AppError, sendSuccess } from '../utils/apiResponse.js';
+import { normalizeApplicationSources } from '../services/applicationSources.js';
 import { ROLES } from '../utils/constants.js';
 
 export async function getOfficerWorkspaceSummary(req, res, next) {
@@ -107,12 +108,13 @@ export async function listOfficerStudents(req, res, next) {
       : activeProfiles;
 
     const studentIds = filtered.map((p) => p.userId._id);
-    const [applications, skills] = await Promise.all([
+    const [storedApplications, skills] = await Promise.all([
       Application.find({ studentId: { $in: studentIds } }).lean(),
       institution.permissions?.allowOfficerSkillView
         ? Skill.find({ userId: { $in: studentIds } }).lean()
         : Promise.resolve([]),
     ]);
+    const applications = normalizeApplicationSources(storedApplications);
 
     const appCountMap = new Map();
     const offerCountMap = new Map();
@@ -174,12 +176,13 @@ export async function getPlacementAnalytics(req, res, next) {
   try {
     const institutionId = req.user.institutionId;
 
-    const [profiles, drives, registrations, applications] = await Promise.all([
+    const [profiles, drives, registrations, storedApplications] = await Promise.all([
       StudentProfile.find({ institutionId }).populate('userId', 'name isActive').lean(),
       RecruitmentDrive.find({ institutionId, isArchived: false }).lean(),
       DriveRegistration.find({ institutionId }).lean(),
       Application.find({ institutionId }).lean(),
     ]);
+    const applications = normalizeApplicationSources(storedApplications);
 
     const activeProfiles = profiles.filter((p) => p.userId && p.userId.isActive);
     const totalStudents = activeProfiles.length;

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { APPLICATION_STATUSES } from '../models/Application.js';
+import { APPLICATION_SOURCE_TYPES, APPLICATION_STATUSES } from '../models/Application.js';
 import { JOB_CATEGORIES, JOB_TYPES } from '../models/Job.js';
 
 export const manualJobSchema = z.object({
@@ -24,17 +24,24 @@ export const manualJobSchema = z.object({
 });
 
 export const createApplicationSchema = z.object({
-  jobId: z.string().trim().optional().nullable(),
   company: z.string().trim().min(1, 'Company is required').max(120),
   role: z.string().trim().min(1, 'Role is required').max(160),
   originalJobUrl: z.string().trim().max(500).optional().default(''),
-  sourcePlatform: z.string().trim().max(100).optional().default('Manual Entry'),
+  sourceType: z.enum(APPLICATION_SOURCE_TYPES).optional().default('MANUAL'),
   appliedDate: z.string().optional().nullable(),
   resumeVersion: z.string().trim().max(40).optional().default('v1.0'),
   status: z.enum(APPLICATION_STATUSES).optional().default('SAVED'),
   salaryPackage: z.string().trim().max(120).optional().default(''),
   notes: z.string().trim().max(2000).optional().default(''),
   nextFollowUpDate: z.string().optional().nullable(),
+}).superRefine((application, context) => {
+  if (application.sourceType === 'EXTERNAL_JOB_LINK' && !application.originalJobUrl) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['originalJobUrl'],
+      message: 'A job URL is required for external job link applications.',
+    });
+  }
 });
 
 export const updateApplicationSchema = z.object({

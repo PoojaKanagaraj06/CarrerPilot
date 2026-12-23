@@ -1,11 +1,11 @@
 import Application, { TERMINAL_STATUSES } from '../models/Application.js';
-import Job from '../models/Job.js';
 import Notification from '../models/Notification.js';
 import PreparationLog from '../models/PreparationLog.js';
 import RecruitmentDrive from '../models/RecruitmentDrive.js';
 import StudentProfile from '../models/StudentProfile.js';
 import { AppError, sendSuccess } from '../utils/apiResponse.js';
 import { ROLES } from '../utils/constants.js';
+import { normalizeApplicationSources } from '../services/applicationSources.js';
 
 async function upsertNotification({ userId, institutionId, type, title, message, linkUrl, relatedKey, dueAt }) {
   const existing = await Notification.findOne({ userId, relatedKey });
@@ -32,7 +32,9 @@ export async function listNotifications(req, res, next) {
       const threeDaysLater = new Date(now.getTime() + 3 * 86400000);
       const sevenDaysLater = new Date(now.getTime() + 7 * 86400000);
 
-      const applications = await Application.find({ studentId: req.user._id }).lean();
+      const applications = normalizeApplicationSources(
+        await Application.find({ studentId: req.user._id }).lean()
+      );
 
       // 1. Application follow-up reminders
       if (prefs.followUpReminders !== false) {
@@ -114,28 +116,7 @@ export async function listNotifications(req, res, next) {
         }
       }
 
-      // 4. Saved job deadlines
-      if (prefs.jobDeadlineAlerts !== false) {
-        const savedJobs = await Job.find({
-          savedBy: req.user._id,
-          applicationDeadline: { $gte: now, $lte: sevenDaysLater },
-        }).lean();
-
-        for (const j of savedJobs) {
-          await upsertNotification({
-            userId: req.user._id,
-            institutionId: req.user.institutionId,
-            type: 'JOB_DEADLINE',
-            title: `Saved job deadline: ${j.company}`,
-            message: `${j.title} closes on ${new Date(j.applicationDeadline).toLocaleDateString()}.`,
-            linkUrl: '/student/jobs',
-            relatedKey: `job:${j._id}`,
-            dueAt: j.applicationDeadline,
-          });
-        }
-      }
-
-      // 5. Preparation reminder if inactive for 3+ days
+      // 4. Preparation reminder if inactive for 3+ days
       if (prefs.preparationReminders !== false) {
         const latestLog = await PreparationLog.findOne({ userId: req.user._id }).sort({ date: -1 }).lean();
         const threeDaysAgo = new Date(now.getTime() - 3 * 86400000);
@@ -154,7 +135,10 @@ export async function listNotifications(req, res, next) {
       }
     }
 
-    const notifications = await Notification.find({ userId: req.user._id })
+    const notifications = await Notification.find({
+      userId: req.user._id,
+      type: { $ne: 'JOB_DEADLINE' },
+    })
       .sort({ isRead: 1, createdAt: -1 })
       .limit(30);
     const unreadCount = notifications.filter((n) => !n.isRead).length;

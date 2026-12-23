@@ -102,7 +102,6 @@ const studentProfileSchema = new mongoose.Schema(
       assessmentDeadlines: { type: Boolean, default: true },
       driveDeadlines: { type: Boolean, default: true },
       preparationReminders: { type: Boolean, default: true },
-      jobDeadlineAlerts: { type: Boolean, default: true },
       emailNotifications: { type: Boolean, default: false },
     },
   },

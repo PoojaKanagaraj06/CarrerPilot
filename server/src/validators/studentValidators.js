@@ -52,7 +52,6 @@ export const updateStudentProfileSchema = z.object({
       assessmentDeadlines: z.boolean().optional(),
       driveDeadlines: z.boolean().optional(),
       preparationReminders: z.boolean().optional(),
-      jobDeadlineAlerts: z.boolean().optional(),
       emailNotifications: z.boolean().optional(),
     })
     .optional(),

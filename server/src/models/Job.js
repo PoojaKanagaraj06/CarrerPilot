@@ -87,7 +87,7 @@ const jobSchema = new mongoose.Schema(
     },
     sourceAdapter: {
       type: String,
-      default: 'demo_catalog',
+      default: 'jobicy_india',
       trim: true,
     },
     originalApplicationUrl: {
@@ -115,8 +115,6 @@ const jobSchema = new mongoose.Schema(
       ref: 'User',
       default: null,
     },
-    savedBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
-    interestedBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
   },
   { timestamps: true }
 );

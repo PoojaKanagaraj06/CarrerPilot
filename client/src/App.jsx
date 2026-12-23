@@ -12,7 +12,6 @@ import ResetPasswordPage from './pages/auth/ResetPasswordPage';
 
 import StudentWorkspacePage from './pages/student/StudentWorkspacePage';
 import StudentProfilePage from './pages/student/StudentProfilePage';
-import JobDiscoveryPage from './pages/student/JobDiscoveryPage';
 import ApplicationsTrackerPage from './pages/student/ApplicationsTrackerPage';
 import PreparationTrackerPage from './pages/student/PreparationTrackerPage';
 import InterviewJournalPage from './pages/student/InterviewJournalPage';
@@ -72,7 +71,6 @@ export default function App() {
               <Route element={<ProtectedRoute allowedRoles={['STUDENT']} />}>
                 <Route element={<AppShell />}>
                   <Route path="/student" element={<StudentWorkspacePage />} />
-                  <Route path="/student/jobs" element={<JobDiscoveryPage />} />
                   <Route path="/student/applications" element={<ApplicationsTrackerPage />} />
                   <Route path="/student/preparation" element={<PreparationTrackerPage />} />
                   <Route path="/student/interviews" element={<InterviewJournalPage />} />

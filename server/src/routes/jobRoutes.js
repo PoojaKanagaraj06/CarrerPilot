@@ -11,7 +11,5 @@ router.use(protect, authorize(ROLES.STUDENT));
 
 router.get('/', jobController.listJobs);
 router.post('/manual', validateBody(manualJobSchema), jobController.submitManualJob);
-router.post('/:id/save', jobController.toggleSaveJob);
-router.post('/:id/interested', jobController.toggleInterestedJob);
 
 export default router;

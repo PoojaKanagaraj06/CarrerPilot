@@ -1,6 +1,5 @@
 import Application, { TERMINAL_STATUSES } from '../models/Application.js';
 import Interview from '../models/Interview.js';
-import Job from '../models/Job.js';
 import PreparationLog from '../models/PreparationLog.js';
 import RecruitmentDrive from '../models/RecruitmentDrive.js';
 import Skill from '../models/Skill.js';
@@ -8,29 +7,30 @@ import StudyPlan from '../models/StudyPlan.js';
 import { buildDailyRecommendation } from '../services/geminiService.js';
 import { analyzeWeaknesses, computePlacementReadiness } from '../services/intelligenceEngine.js';
 import { buildPreparationAnalytics, ensureDefaultSkills } from '../services/skillService.js';
+import { normalizeApplicationSources } from '../services/applicationSources.js';
 import { sendSuccess } from '../utils/apiResponse.js';
 
 export async function getStudentDashboard(req, res, next) {
   try {
     await ensureDefaultSkills(req.user._id);
 
-    const [applications, skills, logs, interviews, latestPlan, upcomingJobs] = await Promise.all([
+    const [storedApplications, skills, logs, interviews, latestPlan] = await Promise.all([
       Application.find({ studentId: req.user._id }).sort({ updatedAt: -1 }).lean(),
       Skill.find({ userId: req.user._id }).lean(),
       PreparationLog.find({ userId: req.user._id }).sort({ date: -1 }).lean(),
       Interview.find({ studentId: req.user._id }).sort({ interviewDate: -1 }).lean(),
       StudyPlan.findOne({ studentId: req.user._id }).sort({ createdAt: -1 }).lean(),
-      Job.find({ applicationDeadline: { $gte: new Date() } })
-        .sort({ applicationDeadline: 1 })
-        .limit(4)
-        .select('company title applicationDeadline originalApplicationUrl')
-        .lean(),
     ]);
+    const applications = normalizeApplicationSources(storedApplications);
 
-    const readiness = computePlacementReadiness({ skills, logs, interviews });
+    const interviewApplicationIds = new Set(applications.map((application) => String(application._id)));
+    const trackedInterviews = interviews.filter((interview) =>
+      interviewApplicationIds.has(String(interview.applicationId))
+    );
+    const readiness = computePlacementReadiness({ skills, logs, interviews: trackedInterviews });
     const prepAnalytics = buildPreparationAnalytics(skills, logs);
-    const weaknessReport = analyzeWeaknesses({ skills, logs, interviews });
-    const dailyRecommendation = buildDailyRecommendation({ skills, logs, interviews });
+    const weaknessReport = analyzeWeaknesses({ skills, logs, interviews: trackedInterviews });
+    const dailyRecommendation = buildDailyRecommendation({ skills, logs, interviews: trackedInterviews });
 
     const now = new Date();
     const upcomingInterviews = [];
@@ -62,14 +62,6 @@ export async function getStudentDashboard(req, res, next) {
         });
       }
     }
-    for (const j of upcomingJobs) {
-      upcomingDeadlines.push({
-        type: 'JOB_DEADLINE',
-        title: `Apply deadline: ${j.company} — ${j.title}`,
-        date: j.applicationDeadline,
-      });
-    }
-
     if (req.user.institutionId) {
       const drives = await RecruitmentDrive.find({
         institutionId: req.user.institutionId,
@@ -120,7 +112,7 @@ export async function getStudentDashboard(req, res, next) {
         skillCategories: prepAnalytics.categoryStats,
         weeklyPreparationChart: prepAnalytics.weeklyChart,
         confidenceGaps: prepAnalytics.confidenceGaps.slice(0, 5),
-        recentInterviewFeedback: interviews.slice(0, 4).map((i) => ({
+        recentInterviewFeedback: trackedInterviews.slice(0, 4).map((i) => ({
           id: i._id,
           company: i.company,
           role: i.role,
@@ -142,14 +134,21 @@ export async function getStudentDashboard(req, res, next) {
 export async function getReadinessAnalytics(req, res, next) {
   try {
     await ensureDefaultSkills(req.user._id);
-    const [skills, logs, interviews] = await Promise.all([
+    const [skills, logs, interviews, applications] = await Promise.all([
       Skill.find({ userId: req.user._id }).lean(),
       PreparationLog.find({ userId: req.user._id }).sort({ date: -1 }).lean(),
       Interview.find({ studentId: req.user._id }).sort({ interviewDate: -1 }).lean(),
+      Application.find({ studentId: req.user._id }).lean(),
     ]);
+    const applicationIds = new Set(
+      normalizeApplicationSources(applications).map((application) => String(application._id))
+    );
+    const trackedInterviews = interviews.filter((interview) =>
+      applicationIds.has(String(interview.applicationId))
+    );
 
-    const readiness = computePlacementReadiness({ skills, logs, interviews });
-    const weaknessAnalysis = analyzeWeaknesses({ skills, logs, interviews });
+    const readiness = computePlacementReadiness({ skills, logs, interviews: trackedInterviews });
+    const weaknessAnalysis = analyzeWeaknesses({ skills, logs, interviews: trackedInterviews });
 
     return sendSuccess(res, {
       data: {
