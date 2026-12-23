@@ -32,7 +32,7 @@ const app = express();
 app.use(helmet());
 app.use(
   cors({
-    origin: env.clientUrl,
+    origin: [env.clientUrl, 'https://carrerpilotfd.vercel.app'],
     credentials: true,
   })
 );
